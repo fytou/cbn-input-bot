@@ -6,6 +6,9 @@ const { processKTPImage } = require('./ocr');
 const { parseSalesMessage, formatSalesOrder, getFormattedToday } = require('./parser');
 const { generateBAImage, cleanCustomerName } = require('./renderer');
 const { 
+  TL_DIRECTORY,
+  normalizeTLCode,
+  findTLByCode,
   loadTeam, 
   findTeamByAE, 
   registerTeamMember, 
@@ -133,13 +136,16 @@ TL NAME : fito nardian
 // /list_team command
 bot.command('list_team', async (ctx) => {
   const team = loadTeam();
-  if (team.length === 0) {
-    return ctx.reply('Belum ada data tim yang tersimpan.');
-  }
-  let msg = `👥 *Daftar Tim Sales & Team Leader:*\n━━━━━━━━━━━━━━━━━━\n`;
-  team.forEach((t, i) => {
-    msg += `${i + 1}. *AE*: ${t.aeName}\n   *TL*: ${t.tlName} (\`${t.tlCode}\`)\n   *Vendor*: ${t.vendor || config.DEFAULT_VENDOR}\n\n`;
+  let msg = `👥 *Daftar Kode TL Resmi:*\n━━━━━━━━━━━━━━━━━━\n`;
+  TL_DIRECTORY.forEach((t) => {
+    msg += `• \`${t.tlCode}\` (${t.teamName}) → *${t.tlName}*\n`;
   });
+  if (team.length > 0) {
+    msg += `\n📋 *Daftar AE Terdaftar:*\n━━━━━━━━━━━━━━━━━━\n`;
+    team.forEach((t, i) => {
+      msg += `${i + 1}. *AE*: ${t.aeName}\n   *TL*: ${t.tlName} (\`${t.tlCode}\`)\n\n`;
+    });
+  }
   msg += `💡 *Tambah AE baru*: \`/add_team Nama AE | Kode TL | Nama TL\``;
   await ctx.replyWithMarkdown(msg);
 });
@@ -200,12 +206,20 @@ bot.command('settings', async (ctx) => {
 // Setters
 bot.command('set_tl', (ctx) => {
   const session = getSession(ctx.chat.id);
-  const parts = ctx.message.text.split(' ').slice(1);
-  if (parts.length < 2) {
-    return ctx.reply('Format salah. Contoh: /set_tl MMP038 fito nardian');
+  const parts = ctx.message.text.split(' ').slice(1).filter(Boolean);
+  if (parts.length < 1) {
+    return ctx.reply('Format salah. Contoh: /set_tl 016 atau /set_tl MMP038 fito nardian');
   }
-  session.data.tlCode = parts[0];
-  session.data.tlName = parts.slice(1).join(' ');
+  const normCode = normalizeTLCode(parts[0]);
+  const tlMatch = findTLByCode(normCode);
+  session.data.tlCode = normCode;
+  if (parts.length >= 2) {
+    session.data.tlName = parts.slice(1).join(' ');
+  } else if (tlMatch) {
+    session.data.tlName = tlMatch.tlName;
+  } else {
+    return ctx.reply('Kode TL tidak dikenal. Contoh: /set_tl 016 atau /set_tl MMP038 fito nardian');
+  }
   ctx.reply(`✅ TL diperbarui: \`${session.data.tlCode}\` - *${session.data.tlName}*`, { parse_mode: 'Markdown' });
 });
 

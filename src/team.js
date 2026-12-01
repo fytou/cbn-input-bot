@@ -5,6 +5,53 @@ const config = require('./config');
 const TEAM_FILE = path.resolve(__dirname, '../data/team.json');
 const PROFILES_FILE = path.resolve(__dirname, '../data/profiles.json');
 
+// Master TL Code directory (Kode CAE -> Nama Team -> Team Leader Pemegang Kode)
+const TL_DIRECTORY = [
+  { tlCode: 'MMP016', teamName: 'BLUE SKY', tlName: 'BRIAN FERNANDO BERNAZ' },
+  { tlCode: 'MMP036', teamName: 'DRAGON', tlName: 'FIGO ALVIARO' },
+  { tlCode: 'MMP037', teamName: 'WARRIOR', tlName: 'IRVAN CHANIAGO' },
+  { tlCode: 'MMP038', teamName: 'GALAXY', tlName: 'FITO NARDIAN' },
+  { tlCode: 'MMP039', teamName: 'CATALYST', tlName: 'ALDO RAFIQI' },
+  { tlCode: 'MMP053', teamName: 'X BLUE SKY', tlName: 'FAJRI RIZKIAWAN' },
+  { tlCode: 'MMP054', teamName: 'LIGHTNING', tlName: 'DEVIT SETIAWAN' },
+  { tlCode: 'MMP055', teamName: 'TITAN', tlName: 'FADLY HARDANA RIZAL' },
+  { tlCode: 'MMP088', teamName: 'PRIME', tlName: 'MIFTAH FARID' }
+];
+
+/**
+ * Normalizes TL Code input such as "016", "16", "mmp016" -> "MMP016"
+ */
+function normalizeTLCode(raw) {
+  if (!raw) return '';
+  const cleaned = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (/^\d+$/.test(cleaned)) {
+    return `MMP${cleaned.padStart(3, '0')}`;
+  }
+  const mmpMatch = cleaned.match(/^MMP(\d+)$/);
+  if (mmpMatch) {
+    return `MMP${mmpMatch[1].padStart(3, '0')}`;
+  }
+  return cleaned;
+}
+
+/**
+ * Finds TL record from TL_DIRECTORY by code (e.g. "016" or "MMP016")
+ */
+function findTLByCode(rawCode) {
+  const norm = normalizeTLCode(rawCode);
+  if (!norm) return null;
+  return TL_DIRECTORY.find(t => t.tlCode === norm) || null;
+}
+
+/**
+ * Finds TL record from TL_DIRECTORY by TL name
+ */
+function findTLByName(rawName) {
+  if (!rawName) return null;
+  const q = String(rawName).trim().toUpperCase();
+  return TL_DIRECTORY.find(t => t.tlName === q || t.tlName.includes(q) || q.includes(t.tlName)) || null;
+}
+
 function ensureDir() {
   const dir = path.dirname(TEAM_FILE);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -120,6 +167,10 @@ function setUserProfile(userId, profile) {
 }
 
 module.exports = {
+  TL_DIRECTORY,
+  normalizeTLCode,
+  findTLByCode,
+  findTLByName,
   loadTeam,
   findTeamByAE,
   registerTeamMember,

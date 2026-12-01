@@ -1,6 +1,6 @@
 const config = require('./config');
-const { findTeamByAE } = require('./team');
-const { cleanCustomerName, cleanAddress } = require('./renderer');
+const { findTeamByAE, normalizeTLCode, findTLByCode, findTLByName } = require('./team');
+const { cleanCustomerName, cleanAddress, getFormattedToday, getIndonesianDayName } = require('./renderer');
 
 /**
  * Extracts fields from sales message text
@@ -11,6 +11,9 @@ function parseSalesMessage(text) {
   const result = {};
 
   if (!text) return result;
+
+  let explicitTlCode = false;
+  let explicitTlName = false;
 
   // 1. Line-by-line key:value or key;value parser
   const lines = text.split('\n');
@@ -84,19 +87,29 @@ function parseSalesMessage(text) {
             result.templateType = 'FB 20';
           }
         }
+      } else if (key.includes('tl code') || key.includes('kode tl') || key.includes('code tl') || key.includes('kode cae') || key === 'tl_code' || (key === 'tl' && /^(?:mmp\s*)?\d{2,3}$/i.test(val.trim()))) {
+        explicitTlCode = true;
+        result.tlCode = normalizeTLCode(val);
+        const tlMatch = findTLByCode(result.tlCode);
+        if (tlMatch && !explicitTlName) {
+          result.tlName = tlMatch.tlName;
+        }
+      } else if (key.includes('tl name') || key.includes('nama tl')) {
+        explicitTlName = true;
+        result.tlName = val.trim();
+        if (!explicitTlCode) {
+          const tlMatch = findTLByName(result.tlName);
+          if (tlMatch) result.tlCode = tlMatch.tlCode;
+        }
       } else if (key.includes('ae') || key.includes('sales')) {
         result.aeName = val.trim();
         const matched = findTeamByAE(val);
         if (matched) {
           result.aeName = matched.aeName;
-          result.tlCode = matched.tlCode;
-          result.tlName = matched.tlName;
+          if (!explicitTlCode) result.tlCode = matched.tlCode;
+          if (!explicitTlName && !explicitTlCode) result.tlName = matched.tlName;
           result.vendor = matched.vendor;
         }
-      } else if (key.includes('tl code') || key.includes('kode tl')) {
-        result.tlCode = val.trim();
-      } else if (key.includes('tl name') || key.includes('nama tl')) {
-        result.tlName = val.trim();
       } else if (key.includes('vendor')) {
         result.vendor = val.trim();
       }
@@ -169,6 +182,24 @@ function parseSalesMessage(text) {
     }
   }
 
+  // Auto TL Code / TL Name fallback from free-text MMPxxx token
+  if (!result.tlCode) {
+    const mmpMatch = text.match(/\b(MMP\s*\d{3})\b/i);
+    if (mmpMatch) {
+      result.tlCode = normalizeTLCode(mmpMatch[1]);
+      const tlMatch = findTLByCode(result.tlCode);
+      if (tlMatch && !result.tlName) {
+        result.tlName = tlMatch.tlName;
+      }
+    }
+  } else {
+    result.tlCode = normalizeTLCode(result.tlCode);
+    if (!explicitTlName) {
+      const tlMatch = findTLByCode(result.tlCode);
+      if (tlMatch) result.tlName = tlMatch.tlName;
+    }
+  }
+
   return result;
 }
 
@@ -185,17 +216,6 @@ function normalizeServiceName(raw) {
     return `CBN FIBER, FIBER ${num}`;
   }
   return raw.toUpperCase();
-}
-
-/**
- * Formats date into DD-MM-YYYY
- */
-function getFormattedToday() {
-  const d = new Date();
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
-  return `${day}-${month}-${year}`;
 }
 
 /**
@@ -251,5 +271,6 @@ module.exports = {
   parseSalesMessage,
   normalizeServiceName,
   getFormattedToday,
+  getIndonesianDayName,
   formatSalesOrder
 };
