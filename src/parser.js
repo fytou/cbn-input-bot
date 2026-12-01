@@ -173,7 +173,7 @@ function parseSalesMessage(text) {
       result.service = 'CBN FIBER, FIBER 150';
       result.templateType = 'FB 150';
     } else {
-      const pkgMatch = text.match(/\b(100\s*mbps|fb\s*100|200\s*mbps|fb\s*200|50\s*mbps|fb\s*50|20\s*mbps|fb\s*20)\b/i);
+      const pkgMatch = text.match(/\b(100\s*\+\s*100|fiber\s*100|fb\s*100|100\s*mbps|200\s*\+\s*200|fiber\s*200|fb\s*200|200\s*mbps|50\s*\+\s*50|fiber\s*50|fb\s*50|50\s*mbps|20\s*\+\s*20|fiber\s*20|fb\s*20|20\s*mbps)\b/i);
       if (pkgMatch) {
         result.service = normalizeServiceName(pkgMatch[1]);
         const speedNum = parseInt(pkgMatch[1].match(/\d+/)?.[0] || '20', 10);

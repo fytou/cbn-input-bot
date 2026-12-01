@@ -201,7 +201,11 @@ bot.command('settings', async (ctx) => {
 \`/set_profile <TL Code> | <TL Name> | <Nama AE>\`
 `;
   await ctx.replyWithMarkdown(text, Markup.inlineKeyboard([
-    [Markup.button.callback('Ganti Template ke FB 20', 'set_tpl_fb20'), Markup.button.callback('Ganti Template ke FB 100/200', 'set_tpl_fb100')]
+    [
+      Markup.button.callback('FB 20', 'set_tpl_fb20'),
+      Markup.button.callback('FB 100', 'set_tpl_fb100'),
+      Markup.button.callback('FB 150', 'set_tpl_fb150')
+    ]
   ]));
 });
 
@@ -295,21 +299,24 @@ bot.action('action_help', (ctx) => {
 bot.action('set_tpl_fb20', (ctx) => {
   const session = getSession(ctx.chat.id);
   session.data.templateType = 'FB 20';
-  ctx.answerCbQuery('Template disetel ke FB 20');
+  session.data.service = 'CBN FIBER, FIBER 20';
+  ctx.answerCbQuery('Paket & Template disetel ke FB 20');
   showDataPreview(ctx, session);
 });
 
 bot.action('set_tpl_fb100', (ctx) => {
   const session = getSession(ctx.chat.id);
   session.data.templateType = 'FB 100';
-  ctx.answerCbQuery('Template disetel ke FB 100 / 200');
+  session.data.service = 'CBN FIBER, FIBER 100';
+  ctx.answerCbQuery('Paket & Template disetel ke FB 100');
   showDataPreview(ctx, session);
 });
 
 bot.action('set_tpl_fb150', (ctx) => {
   const session = getSession(ctx.chat.id);
   session.data.templateType = 'FB 150';
-  ctx.answerCbQuery('Template disetel ke FB 150');
+  session.data.service = 'CBN FIBER, FIBER 150';
+  ctx.answerCbQuery('Paket & Template disetel ke FB 150');
   showDataPreview(ctx, session);
 });
 
@@ -486,7 +493,7 @@ async function showDataPreview(ctx, session) {
     [Markup.button.callback('✅ Buat SO & BA Digital', 'action_generate')],
     [
       Markup.button.callback(d.templateType === 'FB 20' ? '🔘 FB 20' : 'FB 20', 'set_tpl_fb20'),
-      Markup.button.callback(d.templateType === 'FB 100' ? '🔘 FB 100/200' : 'FB 100/200', 'set_tpl_fb100'),
+      Markup.button.callback(d.templateType === 'FB 100' ? '🔘 FB 100' : 'FB 100', 'set_tpl_fb100'),
       Markup.button.callback(d.templateType === 'FB 150' ? '🔘 FB 150' : 'FB 150', 'set_tpl_fb150')
     ],
     [

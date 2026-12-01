@@ -127,9 +127,9 @@ function formatZipBoxesSvg(zip) {
 }
 
 /**
- * Builds SVG overlay specifically for the new FB 20 red-ink BA template
+ * Builds SVG overlay specifically for the new red-ink BA templates (FB 20 & FB 100)
  */
-function buildFB20Svg(data) {
+function buildRedInkBASvg(data) {
   const tlCode = normalizeTLCode(data.tlCode || config.DEFAULT_TL_CODE);
   const tlEntry = findTLByCode(tlCode);
   const tlName = (tlEntry ? tlEntry.tlName : (data.tlName || config.DEFAULT_TL_NAME || '')).toUpperCase();
@@ -268,8 +268,8 @@ async function generateBAImage(data, templateType = 'FB 20', outputPath = null) 
 
   const out = outputPath || path.resolve(__dirname, `../output_ba_${Date.now()}.png`);
 
-  if (!is150 && !is100) {
-    const svg = buildFB20Svg(data);
+  if (!is150) {
+    const svg = buildRedInkBASvg(data);
     await sharp(templateFile)
       .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
       .png()
