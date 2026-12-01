@@ -1,6 +1,8 @@
 const { Telegraf, Markup } = require('telegraf');
 const fs = require('fs');
 const path = require('path');
+const https = require('https');
+const http = require('http');
 const config = require('./config');
 const { processKTPImage } = require('./ocr');
 const { parseSalesMessage, formatSalesOrder, getFormattedToday } = require('./parser');
@@ -351,18 +353,63 @@ function applyParsedData(session, parsed) {
   }
 }
 
+/**
+ * Downloads a file into a Buffer over IPv4 with retry fallback
+ */
+function downloadOnce(url) {
+  return new Promise((resolve, reject) => {
+    const client = url.startsWith('https') ? https : http;
+    const req = client.get(url, { family: 4, timeout: 20000 }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return downloadOnce(res.headers.location).then(resolve, reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => {
+      req.destroy(new Error('Download timeout'));
+    });
+    req.on('error', reject);
+  });
+}
+
+async function downloadFileBuffer(url, retries = 3) {
+  let lastErr;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await downloadOnce(url);
+    } catch (err) {
+      lastErr = err;
+      if (i < retries - 1) {
+        await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 // Photo handler: handles KTP photo
 bot.on('photo', async (ctx) => {
   const session = getSession(ctx.chat.id);
   const waitMsg = await ctx.reply('🔍 *Memproses foto KTP dengan OCR AI...*', { parse_mode: 'Markdown' });
 
+  // Parse caption text first so sales data is never lost even if image download/OCR fails
+  if (ctx.message.caption) {
+    const parsedText = parseSalesMessage(ctx.message.caption);
+    applyParsedData(session, parsedText);
+  }
+
   try {
     const photo = ctx.message.photo[ctx.message.photo.length - 1];
     const fileLink = await ctx.telegram.getFileLink(photo.file_id);
-
-    const response = await fetch(fileLink.href);
-    const arrayBuffer = await response.arrayBuffer();
-    const imageBuffer = Buffer.from(arrayBuffer);
+    const imageBuffer = await downloadFileBuffer(fileLink.href, 3);
 
     const ocrResult = await processKTPImage(imageBuffer, 'image/jpeg');
 
@@ -373,11 +420,6 @@ bot.on('photo', async (ctx) => {
     if (ocrResult.tanggalLahir) session.data.tanggalLahir = ocrResult.tanggalLahir;
     if (ocrResult.jenisKelamin) session.data.jenisKelamin = ocrResult.jenisKelamin;
 
-    if (ctx.message.caption) {
-      const parsedText = parseSalesMessage(ctx.message.caption);
-      applyParsedData(session, parsedText);
-    }
-
     await ctx.telegram.deleteMessage(ctx.chat.id, waitMsg.message_id).catch(() => {});
     if (hasDetectedKTP) {
       await ctx.reply('✅ *KTP berhasil dideteksi!*', { parse_mode: 'Markdown' });
@@ -386,9 +428,12 @@ bot.on('photo', async (ctx) => {
     }
     await showDataPreview(ctx, session);
   } catch (error) {
-    console.error('Error saat proses foto KTP:', error);
+    console.error('Error saat proses foto KTP:', error, error.cause || '');
     await ctx.telegram.deleteMessage(ctx.chat.id, waitMsg.message_id).catch(() => {});
     await ctx.reply(`⚠️ Terjadi kendala saat membaca KTP: ${error.message}\nAnda tetap bisa menginput data secara manual atau kirim teks sales.`);
+    if (ctx.message.caption) {
+      await showDataPreview(ctx, session);
+    }
   }
 });
 
