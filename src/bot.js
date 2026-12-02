@@ -423,7 +423,7 @@ async function downloadFileBuffer(url, retries = 3) {
 bot.on('photo', async (ctx) => {
   const tStart = Date.now();
   const session = getSession(ctx.chat.id);
-  const waitMsg = await ctx.reply('🔍 *Memproses foto KTP dengan OCR AI...*', { parse_mode: 'Markdown' });
+  const waitMsg = await ctx.reply('Caer laee , tunggu ya wak');
 
   // Parse caption text first so sales data is never lost even if image download/OCR fails
   if (ctx.message.caption) {
