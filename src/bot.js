@@ -6,7 +6,7 @@ const http = require('http');
 const config = require('./config');
 const { processKTPImage } = require('./ocr');
 const { parseSalesMessage, formatSalesOrder, getFormattedToday } = require('./parser');
-const { generateBAImage, cleanCustomerName } = require('./renderer');
+const { generateBABuffer, cleanCustomerName } = require('./renderer');
 const { 
   TL_DIRECTORY,
   normalizeTLCode,
@@ -296,28 +296,28 @@ bot.action('action_help', (ctx) => {
   ctx.reply('Kirimkan foto KTP dan teks info sales (Tikor, Alamat, Home ID, Email, HP, AE). Bot langsung otomatis bekerja!');
 });
 
-bot.action('set_tpl_fb20', (ctx) => {
+bot.action('set_tpl_fb20', async (ctx) => {
   const session = getSession(ctx.chat.id);
   session.data.templateType = 'FB 20';
   session.data.service = 'CBN FIBER, FIBER 20';
-  ctx.answerCbQuery('Paket & Template disetel ke FB 20');
-  showDataPreview(ctx, session);
+  ctx.answerCbQuery('Paket & Template disetel ke FB 20').catch(() => {});
+  await showDataPreview(ctx, session, { editCurrent: true });
 });
 
-bot.action('set_tpl_fb100', (ctx) => {
+bot.action('set_tpl_fb100', async (ctx) => {
   const session = getSession(ctx.chat.id);
   session.data.templateType = 'FB 100';
   session.data.service = 'CBN FIBER, FIBER 100';
-  ctx.answerCbQuery('Paket & Template disetel ke FB 100');
-  showDataPreview(ctx, session);
+  ctx.answerCbQuery('Paket & Template disetel ke FB 100').catch(() => {});
+  await showDataPreview(ctx, session, { editCurrent: true });
 });
 
-bot.action('set_tpl_fb150', (ctx) => {
+bot.action('set_tpl_fb150', async (ctx) => {
   const session = getSession(ctx.chat.id);
   session.data.templateType = 'FB 150';
   session.data.service = 'CBN FIBER, FIBER 150';
-  ctx.answerCbQuery('Paket & Template disetel ke FB 150');
-  showDataPreview(ctx, session);
+  ctx.answerCbQuery('Paket & Template disetel ke FB 150').catch(() => {});
+  await showDataPreview(ctx, session, { editCurrent: true });
 });
 
 bot.action('action_generate', async (ctx) => {
@@ -404,6 +404,7 @@ async function downloadFileBuffer(url, retries = 3) {
 
 // Photo handler: handles KTP photo
 bot.on('photo', async (ctx) => {
+  const tStart = Date.now();
   const session = getSession(ctx.chat.id);
   const waitMsg = await ctx.reply('🔍 *Memproses foto KTP dengan OCR AI...*', { parse_mode: 'Markdown' });
 
@@ -416,9 +417,13 @@ bot.on('photo', async (ctx) => {
   try {
     const photo = ctx.message.photo[ctx.message.photo.length - 1];
     const fileLink = await ctx.telegram.getFileLink(photo.file_id);
+    const tDl = Date.now();
     const imageBuffer = await downloadFileBuffer(fileLink.href, 3);
+    const dlMs = Date.now() - tDl;
 
+    const tOcr = Date.now();
     const ocrResult = await processKTPImage(imageBuffer, 'image/jpeg');
+    const ocrMs = Date.now() - tOcr;
 
     const hasDetectedKTP = !!(ocrResult.nama || ocrResult.nik);
     if (ocrResult.nama) session.data.nama = cleanCustomerName(ocrResult.nama);
@@ -427,16 +432,15 @@ bot.on('photo', async (ctx) => {
     if (ocrResult.tanggalLahir) session.data.tanggalLahir = ocrResult.tanggalLahir;
     if (ocrResult.jenisKelamin) session.data.jenisKelamin = ocrResult.jenisKelamin;
 
-    await ctx.telegram.deleteMessage(ctx.chat.id, waitMsg.message_id).catch(() => {});
-    if (hasDetectedKTP) {
-      await ctx.reply('✅ *KTP berhasil dideteksi!*', { parse_mode: 'Markdown' });
-    } else {
-      await ctx.reply('⚠️ *Data KTP belum terbaca.* Cek apakah Gemini API Key di VPS sudah terisi lengkap.', { parse_mode: 'Markdown' });
-    }
-    await showDataPreview(ctx, session);
+    ctx.telegram.deleteMessage(ctx.chat.id, waitMsg.message_id).catch(() => {});
+    const banner = hasDetectedKTP
+      ? '✅ *KTP berhasil dideteksi!*\n\n'
+      : '⚠️ *Data KTP belum terbaca.* Cek apakah Gemini API Key di VPS sudah terisi lengkap.\n\n';
+    await showDataPreview(ctx, session, { banner });
+    console.log(`⏱️ Foto KTP selesai: download=${dlMs}ms, ocr=${ocrMs}ms, total=${Date.now() - tStart}ms`);
   } catch (error) {
     console.error('Error saat proses foto KTP:', error, error.cause || '');
-    await ctx.telegram.deleteMessage(ctx.chat.id, waitMsg.message_id).catch(() => {});
+    ctx.telegram.deleteMessage(ctx.chat.id, waitMsg.message_id).catch(() => {});
     await ctx.reply(`⚠️ Terjadi kendala saat membaca KTP: ${error.message}\nAnda tetap bisa menginput data secara manual atau kirim teks sales.`);
     if (ctx.message.caption) {
       await showDataPreview(ctx, session);
@@ -459,13 +463,12 @@ bot.on('text', async (ctx) => {
 });
 
 // Show data preview card
-async function showDataPreview(ctx, session) {
+async function showDataPreview(ctx, session, { editCurrent = false, banner = '' } = {}) {
   const d = session.data;
   const kodePos = d.kodePos || (d.homeId ? d.homeId.substring(0, 5) : '-');
   const username = d.username || (d.email ? d.email.split('@')[0] : '-');
 
-  const preview = `
-📋 *PREVIEW DATA ORDER SALES CBN*
+  const preview = `${banner}📋 *PREVIEW DATA ORDER SALES CBN*
 ━━━━━━━━━━━━━━━━━━
 👤 *Nama*: ${d.nama || '_(belum terisi)_'}
 🆔 *NIK*: \`${d.nik || '_(belum terisi)_'}\`
@@ -486,8 +489,7 @@ async function showDataPreview(ctx, session) {
 👨‍💼 *AE*: *${d.aeName || config.DEFAULT_AE_NAME}*
 👔 *TL*: *${d.tlName || config.DEFAULT_TL_NAME}* (\`${d.tlCode || config.DEFAULT_TL_CODE}\`)
 📄 *Template Form*: *${d.templateType}*
-━━━━━━━━━━━━━━━━━━
-`;
+━━━━━━━━━━━━━━━━━━`;
 
   const keyboard = Markup.inlineKeyboard([
     [Markup.button.callback('✅ Buat SO & BA Digital', 'action_generate')],
@@ -502,11 +504,21 @@ async function showDataPreview(ctx, session) {
     ]
   ]);
 
+  if (editCurrent && ctx.callbackQuery) {
+    try {
+      await ctx.editMessageText(preview, { parse_mode: 'Markdown', ...keyboard });
+      return;
+    } catch (e) {
+      if (e.message && e.message.includes('message is not modified')) return;
+    }
+  }
+
   await ctx.replyWithMarkdown(preview, keyboard);
 }
 
 // Handler for generating WhatsApp format & BA digital image
 async function handleGenerate(ctx, session) {
+  const tStart = Date.now();
   const d = session.data;
 
   // Validation
@@ -525,47 +537,35 @@ async function handleGenerate(ctx, session) {
   const generatingMsg = await ctx.reply('⏳ *Sedang merender Formulir BA Digital CBN Presisi...*', { parse_mode: 'Markdown' });
 
   try {
-    // 1. Generate BA Digital Image
-    const tempOutFile = path.resolve(__dirname, `../output_ba_${Date.now()}.png`);
-    await generateBAImage(d, d.templateType, tempOutFile);
-
-    // 2. Generate WhatsApp Text
+    // 1. Generate BA Digital Image in-memory (fast JPEG buffer) & WhatsApp text
+    const tRender = Date.now();
+    const baBuffer = await generateBABuffer(d, d.templateType);
+    const renderMs = Date.now() - tRender;
     const waText = formatSalesOrder(d);
 
-    // Remove loading message
-    await ctx.telegram.deleteMessage(ctx.chat.id, generatingMsg.message_id).catch(() => {});
+    ctx.telegram.deleteMessage(ctx.chat.id, generatingMsg.message_id).catch(() => {});
 
-    // Send Formatted SO Text
-    const responseHeader = `✅ *Sales Order CBN Berhasil Dibuat!*
-Tekan teks di dalam kotak bawah untuk langsung menyalin ke WhatsApp:`;
+    // 2. Send Formatted SO Text in a single message
+    await ctx.replyWithMarkdown(
+      `✅ *Sales Order CBN Berhasil Dibuat!*\nTekan teks di dalam kotak untuk menyalin ke WhatsApp:\n\n\`\`\`\n${waText}\n\`\`\``
+    );
 
-    await ctx.replyWithMarkdown(responseHeader);
-    await ctx.reply(`\`\`\`\n${waText}\n\`\`\``, { parse_mode: 'Markdown' });
-
-    // Send BA Digital Image
+    // 3. Send BA Digital Image with Next Action button directly attached
     await ctx.replyWithPhoto(
-      { source: tempOutFile },
+      { source: baBuffer, filename: `BA_${d.templateType.replace(/\s+/g, '')}_${Date.now()}.jpg` },
       { 
         caption: `📄 *BA Digital Layanan CBN* (${d.templateType})\nPelanggan: *${d.nama}*\nNIK: \`${d.nik}\`\nHome ID: \`${d.homeId || '-'}\`\nAE: *${d.aeName}* | TL: *${d.tlName}*`,
-        parse_mode: 'Markdown'
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+          [Markup.button.callback('➕ Input Order Berikutnya', 'action_new_order')]
+        ])
       }
     );
 
-    // Clean up temporary output file
-    setTimeout(() => {
-      if (fs.existsSync(tempOutFile)) {
-        try { fs.unlinkSync(tempOutFile); } catch (e) {}
-      }
-    }, 10000);
-
-    // Offer Next Action
-    await ctx.reply('Silakan teruskan teks SO dan BA Digital ke grup WhatsApp! 🎉', Markup.inlineKeyboard([
-      [Markup.button.callback('➕ Input Order Berikutnya', 'action_new_order')]
-    ]));
-
+    console.log(`⏱️ Generate BA selesai: render=${renderMs}ms, total=${Date.now() - tStart}ms`);
   } catch (err) {
     console.error('Gagal generate BA / SO:', err);
-    await ctx.telegram.deleteMessage(ctx.chat.id, generatingMsg.message_id).catch(() => {});
+    ctx.telegram.deleteMessage(ctx.chat.id, generatingMsg.message_id).catch(() => {});
     await ctx.reply(`❌ Terjadi kesalahan saat membuat BA Digital: ${err.message}`);
   }
 }

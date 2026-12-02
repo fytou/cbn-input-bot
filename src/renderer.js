@@ -246,13 +246,9 @@ function buildRedInkBASvg(data) {
 }
 
 /**
- * Renders customer data onto the CBN BA template matching the reference layout exactly
- * @param {Object} data 
- * @param {string} templateType - 'FB 20', 'FB 100', or 'FB 150'
- * @param {string} outputPath 
- * @returns {Promise<string>}
+ * Resolves template file and SVG overlay buffer for FB 20, FB 100, or FB 150
  */
-async function generateBAImage(data, templateType = 'FB 20', outputPath = null) {
+function buildBAOverlay(data, templateType = 'FB 20') {
   const is150 = templateType.includes('150');
   const is100 = templateType.includes('100') || templateType.includes('200');
   let templateFile = path.resolve(__dirname, '../templates/template_fb20.png');
@@ -266,15 +262,8 @@ async function generateBAImage(data, templateType = 'FB 20', outputPath = null) 
     throw new Error(`Template file tidak ditemukan: ${templateFile}`);
   }
 
-  const out = outputPath || path.resolve(__dirname, `../output_ba_${Date.now()}.png`);
-
   if (!is150) {
-    const svg = buildRedInkBASvg(data);
-    await sharp(templateFile)
-      .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
-      .png()
-      .toFile(out);
-    return out;
+    return { templateFile, svg: buildRedInkBASvg(data) };
   }
 
   const nama = cleanCustomerName(data.nama);
@@ -373,6 +362,34 @@ async function generateBAImage(data, templateType = 'FB 20', outputPath = null) 
   </svg>
   `;
 
+  return { templateFile, svg };
+}
+
+/**
+ * Renders customer data to an in-memory JPEG buffer for fast Telegram upload
+ * @param {Object} data
+ * @param {string} templateType
+ * @returns {Promise<Buffer>}
+ */
+async function generateBABuffer(data, templateType = 'FB 20') {
+  const { templateFile, svg } = buildBAOverlay(data, templateType);
+  return sharp(templateFile)
+    .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
+    .toBuffer();
+}
+
+/**
+ * Renders customer data onto the CBN BA template and writes PNG to disk
+ * @param {Object} data 
+ * @param {string} templateType - 'FB 20', 'FB 100', or 'FB 150'
+ * @param {string} outputPath 
+ * @returns {Promise<string>}
+ */
+async function generateBAImage(data, templateType = 'FB 20', outputPath = null) {
+  const { templateFile, svg } = buildBAOverlay(data, templateType);
+  const out = outputPath || path.resolve(__dirname, `../output_ba_${Date.now()}.png`);
+
   await sharp(templateFile)
     .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
     .png()
@@ -398,5 +415,6 @@ module.exports = {
   cleanAddress,
   getFormattedToday,
   getIndonesianDayName,
+  generateBABuffer,
   generateBAImage
 };

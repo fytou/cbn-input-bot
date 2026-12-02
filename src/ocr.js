@@ -3,12 +3,12 @@ const { createWorker } = require('tesseract.js');
 const sharp = require('sharp');
 const { cleanCustomerName } = require('./renderer');
 
-// Candidate models in preference order (put stable full model first, followed by fast lite models)
+// Candidate models ordered fastest-first with minimal/low thinking overhead for OCR
 const GEMINI_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite'
+  { id: 'gemini-3.5-flash-lite', thinkingLevel: null },
+  { id: 'gemini-3.5-flash', thinkingLevel: 'MINIMAL' },
+  { id: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
+  { id: 'gemini-3.1-flash-lite', thinkingLevel: null }
 ];
 
 /**
@@ -27,8 +27,8 @@ async function extractKTPWithGemini(imageBuffer, mimeType = 'image/jpeg') {
   let uploadMime = 'image/jpeg';
   try {
     uploadBuffer = await sharp(imageBuffer)
-      .resize({ width: 1000, height: 1000, fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 80 })
+      .resize({ width: 900, height: 900, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 75 })
       .toBuffer();
   } catch (e) {
     console.warn('Sharp optimization skipped:', e.message);
@@ -70,7 +70,9 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
 
   let lastError = null;
 
-  for (const model of GEMINI_MODELS) {
+  for (const modelCfg of GEMINI_MODELS) {
+    const model = modelCfg.id;
+    const tModelStart = Date.now();
     try {
       const isApiKey = config.GEMINI_API_KEY.startsWith('AIza');
       let url = isApiKey 
@@ -79,6 +81,14 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
       let headers = { 'Content-Type': 'application/json' };
       if (!isApiKey) {
         headers['Authorization'] = `Bearer ${config.GEMINI_API_KEY}`;
+      }
+
+      const generationConfig = {
+        temperature: 0.1,
+        response_mime_type: "application/json"
+      };
+      if (modelCfg.thinkingLevel) {
+        generationConfig.thinkingConfig = { thinkingLevel: modelCfg.thinkingLevel };
       }
 
       const payload = {
@@ -95,30 +105,15 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
             ]
           }
         ],
-        generationConfig: {
-          temperature: 0.1,
-          response_mime_type: "application/json"
-        }
+        generationConfig
       };
 
       let response = await fetch(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(45000)
+        signal: AbortSignal.timeout(12000)
       });
-
-      // Handle temporary 503 high demand spike with auto-retry
-      if (response.status === 503) {
-        console.warn(`Model ${model} mengalami lonjakan traffic (503). Menunggu 2 detik lalu mencoba lagi...`);
-        await new Promise(r => setTimeout(r, 2000));
-        response = await fetch(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(45000)
-        });
-      }
 
       if (!response.ok && (response.status === 401 || response.status === 400)) {
         const errPeek = await response.clone().text();
@@ -133,7 +128,7 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
             method: 'POST',
             headers: altHeaders,
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(45000)
+            signal: AbortSignal.timeout(12000)
           });
         }
       }
@@ -156,10 +151,10 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
       if (data.tempatLahir) data.tempatLahir = cleanCustomerName(data.tempatLahir);
       if (data.nik) data.nik = data.nik.replace(/\D/g, '');
 
-      console.log(`✅ Sukses membaca KTP dengan model ${model}! NIK: ${data.nik}, Nama: ${data.nama}`);
+      console.log(`✅ Sukses membaca KTP dengan ${model} (${Date.now() - tModelStart}ms)! NIK: ${data.nik}, Nama: ${data.nama}`);
       return data;
     } catch (err) {
-      console.warn(`Model ${model} gagal: ${err.message}. Mencoba model berikutnya...`);
+      console.warn(`Model ${model} gagal (${Date.now() - tModelStart}ms): ${err.message}. Lanjut model berikutnya...`);
       lastError = err;
     }
   }
@@ -167,18 +162,19 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
   throw lastError || new Error('Semua model Gemini gagal memproses KTP');
 }
 
+let cachedTesseractWorker = null;
+
 /**
- * Offline Fallback using Tesseract.js
+ * Offline Fallback using Tesseract.js (reuses singleton worker for speed)
  * @param {Buffer} imageBuffer 
  * @returns {Promise<Object>}
  */
 async function extractKTPWithTesseract(imageBuffer) {
-  const worker = await createWorker('ind+eng');
-  const ret = await worker.recognize(imageBuffer);
-  await worker.terminate();
-
-  const text = ret.data.text;
-  return parseRawKTPText(text);
+  if (!cachedTesseractWorker) {
+    cachedTesseractWorker = await createWorker('ind+eng');
+  }
+  const ret = await cachedTesseractWorker.recognize(imageBuffer);
+  return parseRawKTPText(ret.data.text);
 }
 
 /**
