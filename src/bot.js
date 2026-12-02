@@ -551,7 +551,7 @@ async function handleGenerate(ctx, session) {
     d.username = d.email.split('@')[0];
   }
 
-  const generatingMsg = await ctx.reply('⏳ *Sedang merender Formulir BA Digital CBN Presisi...*', { parse_mode: 'Markdown' });
+  const generatingMsg = await ctx.reply('caerrr');
 
   try {
     // 1. Generate 2x HD BA Digital PNG in-memory (1446x2048) & WhatsApp text
