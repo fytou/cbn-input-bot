@@ -3,11 +3,11 @@ const { createWorker } = require('tesseract.js');
 const sharp = require('sharp');
 const { cleanCustomerName } = require('./renderer');
 
-// Candidate models ordered fastest-first with minimal/low thinking overhead for OCR
+// Candidate models ordered accuracy-first for blurry e-KTPs
 const GEMINI_MODELS = [
+  { id: 'gemini-3.8-flash', thinkingLevel: null },
+  { id: 'gemini-3.5-flash', thinkingLevel: null },
   { id: 'gemini-3.5-flash-lite', thinkingLevel: null },
-  { id: 'gemini-3.5-flash', thinkingLevel: 'MINIMAL' },
-  { id: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
   { id: 'gemini-3.1-flash-lite', thinkingLevel: null }
 ];
 
@@ -22,13 +22,13 @@ async function extractKTPWithGemini(imageBuffer, mimeType = 'image/jpeg') {
     throw new Error('GEMINI_API_KEY belum disetel di file .env');
   }
 
-  // Compress & optimize image for ultra-fast upload from VPS to Google API
+  // Keep high sharpness (1280px, quality 88) so blurry KTPs stay readable
   let uploadBuffer = imageBuffer;
   let uploadMime = 'image/jpeg';
   try {
     uploadBuffer = await sharp(imageBuffer)
-      .resize({ width: 900, height: 900, fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 75 })
+      .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 88 })
       .toBuffer();
   } catch (e) {
     console.warn('Sharp optimization skipped:', e.message);
@@ -112,7 +112,7 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(12000)
+        signal: AbortSignal.timeout(25000)
       });
 
       if (!response.ok && (response.status === 401 || response.status === 400)) {
@@ -128,7 +128,7 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
             method: 'POST',
             headers: altHeaders,
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(12000)
+            signal: AbortSignal.timeout(25000)
           });
         }
       }
@@ -139,7 +139,8 @@ Kembalikan HANYA format JSON valid tanpa tanda kutip markdown, tanpa backticks:
       }
 
       const result = await response.json();
-      const textOutput = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const respParts = result?.candidates?.[0]?.content?.parts || [];
+      const textOutput = (respParts.find(p => !p.thought && p.text) || respParts[respParts.length - 1])?.text;
       if (!textOutput) {
         throw new Error('Tidak ada respon teks');
       }
