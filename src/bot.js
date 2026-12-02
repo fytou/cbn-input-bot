@@ -321,9 +321,26 @@ bot.action('set_tpl_fb150', async (ctx) => {
 });
 
 bot.action('action_generate', async (ctx) => {
-  ctx.answerCbQuery('Memproses BA Digital...');
+  ctx.answerCbQuery('Memproses BA Digital HD...');
   const session = getSession(ctx.chat.id);
   await handleGenerate(ctx, session);
+});
+
+bot.action('action_send_doc', async (ctx) => {
+  const session = getSession(ctx.chat.id);
+  if (!session.lastBA || !session.lastBA.buffer) {
+    return ctx.answerCbQuery('Silakan buat BA Digital terlebih dahulu.', { show_alert: true });
+  }
+  ctx.answerCbQuery('Mengirim file HD tanpa kompresi...').catch(() => {});
+  try {
+    await ctx.replyWithDocument(
+      { source: session.lastBA.buffer, filename: session.lastBA.filename },
+      { caption: `📎 *Versi Dokumen HD (Tanpa Kompresi)* — ${session.lastBA.label}`, parse_mode: 'Markdown' }
+    );
+  } catch (err) {
+    console.error('Gagal kirim dokumen HD:', err);
+    await ctx.reply(`❌ Gagal mengirim dokumen HD: ${err.message}`);
+  }
 });
 
 bot.action('action_edit_manual', (ctx) => {
@@ -537,11 +554,19 @@ async function handleGenerate(ctx, session) {
   const generatingMsg = await ctx.reply('⏳ *Sedang merender Formulir BA Digital CBN Presisi...*', { parse_mode: 'Markdown' });
 
   try {
-    // 1. Generate BA Digital Image in-memory (fast JPEG buffer) & WhatsApp text
+    // 1. Generate 2x HD BA Digital PNG in-memory (1446x2048) & WhatsApp text
     const tRender = Date.now();
     const baBuffer = await generateBABuffer(d, d.templateType);
     const renderMs = Date.now() - tRender;
     const waText = formatSalesOrder(d);
+    const safeName = (d.nama || 'BA').replace(/[^A-Za-z0-9_-]+/g, '_').substring(0, 30);
+    const filename = `BA_${d.templateType.replace(/\s+/g, '')}_${safeName}.png`;
+
+    session.lastBA = {
+      buffer: baBuffer,
+      filename,
+      label: `${d.templateType} (${d.nama})`
+    };
 
     ctx.telegram.deleteMessage(ctx.chat.id, generatingMsg.message_id).catch(() => {});
 
@@ -550,19 +575,20 @@ async function handleGenerate(ctx, session) {
       `✅ *Sales Order CBN Berhasil Dibuat!*\nTekan teks di dalam kotak untuk menyalin ke WhatsApp:\n\n\`\`\`\n${waText}\n\`\`\``
     );
 
-    // 3. Send BA Digital Image with Next Action button directly attached
+    // 3. Send HD BA Digital Image with Document & Next Action buttons directly attached
     await ctx.replyWithPhoto(
-      { source: baBuffer, filename: `BA_${d.templateType.replace(/\s+/g, '')}_${Date.now()}.jpg` },
+      { source: baBuffer, filename },
       { 
-        caption: `📄 *BA Digital Layanan CBN* (${d.templateType})\nPelanggan: *${d.nama}*\nNIK: \`${d.nik}\`\nHome ID: \`${d.homeId || '-'}\`\nAE: *${d.aeName}* | TL: *${d.tlName}*`,
+        caption: `📄 *BA Digital Layanan CBN HD* (${d.templateType})\nPelanggan: *${d.nama}*\nNIK: \`${d.nik}\`\nHome ID: \`${d.homeId || '-'}\`\nAE: *${d.aeName}* | TL: *${d.tlName}*`,
         parse_mode: 'Markdown',
         ...Markup.inlineKeyboard([
+          [Markup.button.callback('📎 Kirim File HD (Anti-Buram WA)', 'action_send_doc')],
           [Markup.button.callback('➕ Input Order Berikutnya', 'action_new_order')]
         ])
       }
     );
 
-    console.log(`⏱️ Generate BA selesai: render=${renderMs}ms, total=${Date.now() - tStart}ms`);
+    console.log(`⏱️ Generate BA HD selesai: render=${renderMs}ms, size=${baBuffer.length}B, total=${Date.now() - tStart}ms`);
   } catch (err) {
     console.error('Gagal generate BA / SO:', err);
     ctx.telegram.deleteMessage(ctx.chat.id, generatingMsg.message_id).catch(() => {});

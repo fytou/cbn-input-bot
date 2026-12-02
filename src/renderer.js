@@ -116,7 +116,7 @@ function buildRedInkBASvg(data) {
   const dayName = getIndonesianDayName(soDateStr);
 
   return `
-  <svg width="723" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <svg width="1446" height="2048" viewBox="0 0 723 1024" xmlns="http://www.w3.org/2000/svg">
     <style>
       .red-field { font-family: 'Arial', 'Helvetica', 'Liberation Sans', sans-serif; font-weight: 700; fill: #E62028; }
       .red-center { font-family: 'Arial', 'Helvetica', 'Liberation Sans', sans-serif; font-weight: 700; fill: #E62028; text-anchor: middle; }
@@ -202,22 +202,43 @@ function buildBAOverlay(data, templateType = 'FB 20') {
   return { templateFile, svg: buildRedInkBASvg(data) };
 }
 
+const HD_WIDTH = 1446;
+const HD_HEIGHT = 2048;
+const hdTemplateCache = new Map();
+
 /**
- * Renders customer data to an in-memory JPEG buffer for fast Telegram upload
+ * Upscales & sharpens base template to 2x HD (1446x2048) once and caches it in memory
+ */
+async function getHDTemplateBuffer(templateFile) {
+  if (hdTemplateCache.has(templateFile)) {
+    return hdTemplateCache.get(templateFile);
+  }
+  const hdBuf = await sharp(templateFile)
+    .resize(HD_WIDTH, HD_HEIGHT, { kernel: 'lanczos3' })
+    .sharpen({ sigma: 0.9 })
+    .png()
+    .toBuffer();
+  hdTemplateCache.set(templateFile, hdBuf);
+  return hdBuf;
+}
+
+/**
+ * Renders customer data to an in-memory 2x HD lossless PNG buffer (1446x2048)
  * @param {Object} data
  * @param {string} templateType
  * @returns {Promise<Buffer>}
  */
 async function generateBABuffer(data, templateType = 'FB 20') {
   const { templateFile, svg } = buildBAOverlay(data, templateType);
-  return sharp(templateFile)
+  const baseBuf = await getHDTemplateBuffer(templateFile);
+  return sharp(baseBuf)
     .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
-    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
+    .png({ compressionLevel: 6 })
     .toBuffer();
 }
 
 /**
- * Renders customer data onto the CBN BA template and writes PNG to disk
+ * Renders customer data onto the CBN BA template in 2x HD and writes PNG to disk
  * @param {Object} data 
  * @param {string} templateType - 'FB 20', 'FB 100', or 'FB 150'
  * @param {string} outputPath 
@@ -225,11 +246,12 @@ async function generateBABuffer(data, templateType = 'FB 20') {
  */
 async function generateBAImage(data, templateType = 'FB 20', outputPath = null) {
   const { templateFile, svg } = buildBAOverlay(data, templateType);
+  const baseBuf = await getHDTemplateBuffer(templateFile);
   const out = outputPath || path.resolve(__dirname, `../output_ba_${Date.now()}.png`);
 
-  await sharp(templateFile)
+  await sharp(baseBuf)
     .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
-    .png()
+    .png({ compressionLevel: 6 })
     .toFile(out);
 
   return out;
