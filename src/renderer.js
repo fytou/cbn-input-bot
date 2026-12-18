@@ -63,13 +63,6 @@ function cleanAddress(raw) {
   return String(raw).replace(/^[\s;:\-~]+/, '').trim();
 }
 
-const LAYOUT_STANDARD = {
-  salesCodeX: 613, salesCodeY: 21,
-  usernameY: 868,
-  custDateX: 77, custDateY: 946,
-  sigSalesX: 367.5, sigSpvX: 631.5, sigY: 970
-};
-
 const LAYOUT_LOYALTY_DEC2026 = {
   salesCodeX: 470, salesCodeY: 57,
   usernameY: 874,
@@ -80,7 +73,7 @@ const LAYOUT_LOYALTY_DEC2026 = {
 /**
  * Builds SVG overlay specifically for the red-ink BA templates (FB 20, FB 100, FB 150)
  */
-function buildRedInkBASvg(data, layout = LAYOUT_STANDARD) {
+function buildRedInkBASvg(data, layout = LAYOUT_LOYALTY_DEC2026) {
   const tlCode = normalizeTLCode(data.tlCode || config.DEFAULT_TL_CODE);
   const tlEntry = findTLByCode(tlCode);
   const tlName = (tlEntry ? tlEntry.tlName : (data.tlName || config.DEFAULT_TL_NAME || '')).toUpperCase();
@@ -203,20 +196,17 @@ function buildBAOverlay(data, templateType = 'FB 20') {
   const is150 = templateType.includes('150');
   const is100 = templateType.includes('100') || templateType.includes('200');
   let templateFile = path.resolve(__dirname, '../templates/template_fb20.png');
-  let layout = LAYOUT_LOYALTY_DEC2026;
   if (is150) {
     templateFile = path.resolve(__dirname, '../templates/template_fb150.png');
-    layout = LAYOUT_STANDARD;
   } else if (is100) {
     templateFile = path.resolve(__dirname, '../templates/template_fb100.png');
-    layout = LAYOUT_LOYALTY_DEC2026;
   }
 
   if (!fs.existsSync(templateFile)) {
     throw new Error(`Template file tidak ditemukan: ${templateFile}`);
   }
 
-  return { templateFile, svg: buildRedInkBASvg(data, layout) };
+  return { templateFile, svg: buildRedInkBASvg(data, LAYOUT_LOYALTY_DEC2026) };
 }
 
 const HD_WIDTH = 1446;
