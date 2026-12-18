@@ -70,7 +70,7 @@ const LAYOUT_STANDARD = {
   sigSalesX: 367.5, sigSpvX: 631.5, sigY: 970
 };
 
-const LAYOUT_FB20_LOYALTY = {
+const LAYOUT_LOYALTY_DEC2026 = {
   salesCodeX: 470, salesCodeY: 57,
   usernameY: 874,
   custDateX: 88, custDateY: 945,
@@ -203,13 +203,13 @@ function buildBAOverlay(data, templateType = 'FB 20') {
   const is150 = templateType.includes('150');
   const is100 = templateType.includes('100') || templateType.includes('200');
   let templateFile = path.resolve(__dirname, '../templates/template_fb20.png');
-  let layout = LAYOUT_FB20_LOYALTY;
+  let layout = LAYOUT_LOYALTY_DEC2026;
   if (is150) {
     templateFile = path.resolve(__dirname, '../templates/template_fb150.png');
     layout = LAYOUT_STANDARD;
   } else if (is100) {
     templateFile = path.resolve(__dirname, '../templates/template_fb100.png');
-    layout = LAYOUT_STANDARD;
+    layout = LAYOUT_LOYALTY_DEC2026;
   }
 
   if (!fs.existsSync(templateFile)) {
