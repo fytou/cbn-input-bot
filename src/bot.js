@@ -203,6 +203,9 @@ bot.command('settings', async (ctx) => {
   await ctx.replyWithMarkdown(text, Markup.inlineKeyboard([
     [
       Markup.button.callback('FB 20', 'set_tpl_fb20'),
+      Markup.button.callback('FB 20 + STB V3', 'set_tpl_fb20_stbv3')
+    ],
+    [
       Markup.button.callback('FB 100', 'set_tpl_fb100'),
       Markup.button.callback('FB 150', 'set_tpl_fb150'),
       Markup.button.callback('FB 200', 'set_tpl_fb200')
@@ -299,6 +302,7 @@ bot.action('action_help', (ctx) => {
 
 for (const [action, tplType, service] of [
   ['set_tpl_fb20', 'FB 20', 'CBN FIBER, FIBER 20'],
+  ['set_tpl_fb20_stbv3', 'FB 20 + STB V3', 'FB 20 + STB V3'],
   ['set_tpl_fb100', 'FB 100', 'CBN FIBER, FIBER 100'],
   ['set_tpl_fb150', 'FB 150', 'CBN FIBER, FIBER 150'],
   ['set_tpl_fb200', 'FB 200', 'CBN FIBER, FIBER 200']
@@ -504,6 +508,9 @@ async function showDataPreview(ctx, session, { editCurrent = false, banner = '' 
     [Markup.button.callback('✅ Buat SO & BA Digital', 'action_generate')],
     [
       Markup.button.callback(d.templateType === 'FB 20' ? '🔘 FB 20' : 'FB 20', 'set_tpl_fb20'),
+      Markup.button.callback(d.templateType === 'FB 20 + STB V3' ? '🔘 FB 20 + STB V3' : 'FB 20 + STB V3', 'set_tpl_fb20_stbv3')
+    ],
+    [
       Markup.button.callback(d.templateType === 'FB 100' ? '🔘 FB 100' : 'FB 100', 'set_tpl_fb100'),
       Markup.button.callback(d.templateType === 'FB 150' ? '🔘 FB 150' : 'FB 150', 'set_tpl_fb150'),
       Markup.button.callback(d.templateType === 'FB 200' ? '🔘 FB 200' : 'FB 200', 'set_tpl_fb200')

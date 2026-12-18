@@ -190,11 +190,13 @@ function buildRedInkBASvg(data, layout = LAYOUT_LOYALTY_DEC2026) {
 }
 
 /**
- * Resolves template file and SVG overlay buffer for FB 20, FB 100, FB 150, or FB 200
+ * Resolves template file and SVG overlay buffer for FB 20, FB 20 + STB V3, FB 100, FB 150, or FB 200
  */
 function buildBAOverlay(data, templateType = 'FB 20') {
   let templateFile = path.resolve(__dirname, '../templates/template_fb20.png');
-  if (templateType.includes('200')) {
+  if (templateType.toUpperCase().includes('STB')) {
+    templateFile = path.resolve(__dirname, '../templates/template_fb20_stbv3.png');
+  } else if (templateType.includes('200')) {
     templateFile = path.resolve(__dirname, '../templates/template_fb200.png');
   } else if (templateType.includes('150')) {
     templateFile = path.resolve(__dirname, '../templates/template_fb150.png');

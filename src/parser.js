@@ -158,7 +158,7 @@ function parseSalesMessage(text) {
 
   // Fallback package detection from unlabelled text
   if (!result.service) {
-    const pkgMatch = text.match(/\b(200\s*\+\s*200|fiber\s*200|fb\s*200|200\s*mbps|150\s*\+\s*150|fiber\s*150|fb\s*150|150\s*mbps|100\s*\+\s*100|fiber\s*100|fb\s*100|100\s*mbps|50\s*\+\s*50|fiber\s*50|fb\s*50|50\s*mbps|20\s*\+\s*20|fiber\s*20|fb\s*20|20\s*mbps)\b/i);
+    const pkgMatch = text.match(/\b((?:fb|fiber)?\s*20\s*(?:\+|plus)?\s*(?:stb\s*v\.?3|stb|dens\s*tv\s*v\.?3)|stb\s*v\.?3|200\s*\+\s*200|fiber\s*200|fb\s*200|200\s*mbps|150\s*\+\s*150|fiber\s*150|fb\s*150|150\s*mbps|100\s*\+\s*100|fiber\s*100|fb\s*100|100\s*mbps|50\s*\+\s*50|fiber\s*50|fb\s*50|50\s*mbps|20\s*\+\s*20|fiber\s*20|fb\s*20|20\s*mbps)\b/i);
     if (pkgMatch) {
       result.service = normalizeServiceName(pkgMatch[1]);
       result.templateType = resolveTemplateType(pkgMatch[1]);
@@ -187,10 +187,12 @@ function parseSalesMessage(text) {
 }
 
 /**
- * Maps a raw speed/package string to template type ('FB 20', 'FB 100', 'FB 150', 'FB 200')
+ * Maps a raw speed/package string to template type ('FB 20', 'FB 20 + STB V3', 'FB 100', 'FB 150', 'FB 200')
  */
 function resolveTemplateType(raw) {
-  const num = parseInt(String(raw || '').match(/\d+/)?.[0] || '20', 10);
+  const s = String(raw || '');
+  if (/stb|v\.?3|dens\s*tv/i.test(s)) return 'FB 20 + STB V3';
+  const num = parseInt(s.match(/\d+/)?.[0] || '20', 10);
   if (num >= 200) return 'FB 200';
   if (num >= 150) return 'FB 150';
   if (num >= 100) return 'FB 100';
@@ -202,6 +204,9 @@ function resolveTemplateType(raw) {
  */
 function normalizeServiceName(raw) {
   if (!raw) return config.DEFAULT_SERVICE;
+  if (/stb|v\.?3|dens\s*tv/i.test(raw)) {
+    return 'FB 20 + STB V3';
+  }
   if (/150/.test(raw)) {
     return 'CBN FIBER, FIBER 150';
   }

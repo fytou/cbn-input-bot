@@ -16,6 +16,7 @@ module.exports = {
   // Template Paths
   TEMPLATES: {
     'FB 20': 'templates/template_fb20.png',
+    'FB 20 + STB V3': 'templates/template_fb20_stbv3.png',
     'FB 100': 'templates/template_fb100.png',
     'FB 150': 'templates/template_fb150.png',
     'FB 200': 'templates/template_fb200.png'
