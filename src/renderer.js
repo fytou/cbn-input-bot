@@ -63,10 +63,24 @@ function cleanAddress(raw) {
   return String(raw).replace(/^[\s;:\-~]+/, '').trim();
 }
 
+const LAYOUT_STANDARD = {
+  salesCodeX: 613, salesCodeY: 21,
+  usernameY: 868,
+  custDateX: 77, custDateY: 946,
+  sigSalesX: 367.5, sigSpvX: 631.5, sigY: 970
+};
+
+const LAYOUT_FB20_LOYALTY = {
+  salesCodeX: 470, salesCodeY: 57,
+  usernameY: 874,
+  custDateX: 88, custDateY: 945,
+  sigSalesX: 310.5, sigSpvX: 521, sigY: 969
+};
+
 /**
  * Builds SVG overlay specifically for the red-ink BA templates (FB 20, FB 100, FB 150)
  */
-function buildRedInkBASvg(data) {
+function buildRedInkBASvg(data, layout = LAYOUT_STANDARD) {
   const tlCode = normalizeTLCode(data.tlCode || config.DEFAULT_TL_CODE);
   const tlEntry = findTLByCode(tlCode);
   const tlName = (tlEntry ? tlEntry.tlName : (data.tlName || config.DEFAULT_TL_NAME || '')).toUpperCase();
@@ -138,7 +152,7 @@ function buildRedInkBASvg(data) {
     </style>
 
     <!-- Sales Code (Top Right) -->
-    <text x="613" y="21" class="red-field sales-code">${escapeXml(tlCode)}</text>
+    <text x="${layout.salesCodeX}" y="${layout.salesCodeY}" class="red-field sales-code">${escapeXml(tlCode)}</text>
 
     <!-- 1. NAMA PELANGGAN -->
     <text x="155" y="111" class="red-field nama-text">${escapeXml(nama)}</text>
@@ -172,12 +186,12 @@ function buildRedInkBASvg(data) {
     <text x="674" y="830" class="red-center sched-date">${escapeXml(soYyyy)}</text>
 
     <!-- 8. USERNAME -->
-    <text x="20" y="868" class="red-field user-text">${escapeXml(username)}</text>
+    <text x="20" y="${layout.usernameY}" class="red-field user-text">${escapeXml(username)}</text>
 
     <!-- 9. TANGGAL PELANGGAN & TTD SALES (KIRI) / TL SPV (KANAN) -->
-    <text x="77" y="946" class="red-field cust-date">${escapeXml(slashDate)}</text>
-    <text x="367.5" y="970" class="red-center sig-name">${escapeXml(aeName)}</text>
-    <text x="631.5" y="970" class="red-center sig-name">${escapeXml(tlName)}</text>
+    <text x="${layout.custDateX}" y="${layout.custDateY}" class="red-field cust-date">${escapeXml(slashDate)}</text>
+    <text x="${layout.sigSalesX}" y="${layout.sigY}" class="red-center sig-name">${escapeXml(aeName)}</text>
+    <text x="${layout.sigSpvX}" y="${layout.sigY}" class="red-center sig-name">${escapeXml(tlName)}</text>
   </svg>
   `;
 }
@@ -189,17 +203,20 @@ function buildBAOverlay(data, templateType = 'FB 20') {
   const is150 = templateType.includes('150');
   const is100 = templateType.includes('100') || templateType.includes('200');
   let templateFile = path.resolve(__dirname, '../templates/template_fb20.png');
+  let layout = LAYOUT_FB20_LOYALTY;
   if (is150) {
     templateFile = path.resolve(__dirname, '../templates/template_fb150.png');
+    layout = LAYOUT_STANDARD;
   } else if (is100) {
     templateFile = path.resolve(__dirname, '../templates/template_fb100.png');
+    layout = LAYOUT_STANDARD;
   }
 
   if (!fs.existsSync(templateFile)) {
     throw new Error(`Template file tidak ditemukan: ${templateFile}`);
   }
 
-  return { templateFile, svg: buildRedInkBASvg(data) };
+  return { templateFile, svg: buildRedInkBASvg(data, layout) };
 }
 
 const HD_WIDTH = 1446;
