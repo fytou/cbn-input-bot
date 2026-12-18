@@ -204,7 +204,8 @@ bot.command('settings', async (ctx) => {
     [
       Markup.button.callback('FB 20', 'set_tpl_fb20'),
       Markup.button.callback('FB 100', 'set_tpl_fb100'),
-      Markup.button.callback('FB 150', 'set_tpl_fb150')
+      Markup.button.callback('FB 150', 'set_tpl_fb150'),
+      Markup.button.callback('FB 200', 'set_tpl_fb200')
     ]
   ]));
 });
@@ -296,29 +297,20 @@ bot.action('action_help', (ctx) => {
   ctx.reply('Kirimkan foto KTP dan teks info sales (Tikor, Alamat, Home ID, Email, HP, AE). Bot langsung otomatis bekerja!');
 });
 
-bot.action('set_tpl_fb20', async (ctx) => {
-  const session = getSession(ctx.chat.id);
-  session.data.templateType = 'FB 20';
-  session.data.service = 'CBN FIBER, FIBER 20';
-  ctx.answerCbQuery('Paket & Template disetel ke FB 20').catch(() => {});
-  await showDataPreview(ctx, session, { editCurrent: true });
-});
-
-bot.action('set_tpl_fb100', async (ctx) => {
-  const session = getSession(ctx.chat.id);
-  session.data.templateType = 'FB 100';
-  session.data.service = 'CBN FIBER, FIBER 100';
-  ctx.answerCbQuery('Paket & Template disetel ke FB 100').catch(() => {});
-  await showDataPreview(ctx, session, { editCurrent: true });
-});
-
-bot.action('set_tpl_fb150', async (ctx) => {
-  const session = getSession(ctx.chat.id);
-  session.data.templateType = 'FB 150';
-  session.data.service = 'CBN FIBER, FIBER 150';
-  ctx.answerCbQuery('Paket & Template disetel ke FB 150').catch(() => {});
-  await showDataPreview(ctx, session, { editCurrent: true });
-});
+for (const [action, tplType, service] of [
+  ['set_tpl_fb20', 'FB 20', 'CBN FIBER, FIBER 20'],
+  ['set_tpl_fb100', 'FB 100', 'CBN FIBER, FIBER 100'],
+  ['set_tpl_fb150', 'FB 150', 'CBN FIBER, FIBER 150'],
+  ['set_tpl_fb200', 'FB 200', 'CBN FIBER, FIBER 200']
+]) {
+  bot.action(action, async (ctx) => {
+    const session = getSession(ctx.chat.id);
+    session.data.templateType = tplType;
+    session.data.service = service;
+    ctx.answerCbQuery(`Paket & Template disetel ke ${tplType}`).catch(() => {});
+    await showDataPreview(ctx, session, { editCurrent: true });
+  });
+}
 
 bot.action('action_generate', async (ctx) => {
   ctx.answerCbQuery('Memproses BA Digital HD...');
@@ -513,7 +505,8 @@ async function showDataPreview(ctx, session, { editCurrent = false, banner = '' 
     [
       Markup.button.callback(d.templateType === 'FB 20' ? '🔘 FB 20' : 'FB 20', 'set_tpl_fb20'),
       Markup.button.callback(d.templateType === 'FB 100' ? '🔘 FB 100' : 'FB 100', 'set_tpl_fb100'),
-      Markup.button.callback(d.templateType === 'FB 150' ? '🔘 FB 150' : 'FB 150', 'set_tpl_fb150')
+      Markup.button.callback(d.templateType === 'FB 150' ? '🔘 FB 150' : 'FB 150', 'set_tpl_fb150'),
+      Markup.button.callback(d.templateType === 'FB 200' ? '🔘 FB 200' : 'FB 200', 'set_tpl_fb200')
     ],
     [
       Markup.button.callback('✏️ Edit Manual / Format Text', 'action_edit_manual'),
